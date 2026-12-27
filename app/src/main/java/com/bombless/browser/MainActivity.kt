@@ -1,18 +1,18 @@
 package com.bombless.browser
 
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
-import android.graphics.BitmapFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -35,13 +35,15 @@ fun BrowserScreen() {
     var status by remember { mutableStateOf("Connect to B Server") }
     var frame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val client = remember { OkHttpClient() }
+    val scope = rememberCoroutineScope()
 
     suspend fun call(path: String, method: String = "GET", body: String? = null): ByteArray? = withContext(Dispatchers.IO) {
         val builder = Request.Builder().url(server.trimEnd('/') + path).header("Authorization", "Bearer $token")
         if (body != null) builder.method(method, body.toRequestBody("application/json".toMediaType()))
-        val response = client.newCall(builder.build()).execute()
-        if (!response.isSuccessful) error("Server returned ${response.code}")
-        response.body?.bytes()
+        client.newCall(builder.build()).execute().use { response ->
+            if (!response.isSuccessful) error("Server returned ${response.code}")
+            response.body?.bytes()
+        }
     }
 
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -51,7 +53,7 @@ fun BrowserScreen() {
             OutlinedTextField(url, { url = it }, label = { Text("Address") }, modifier = Modifier.weight(1f))
             Button(onClick = {
                 status = "Loading…"
-                kotlinx.coroutines.GlobalScope.launch(Dispatchers.Main) {
+                scope.launch {
                     try {
                         val payload = JSONObject().put("url", url).toString()
                         call("/v1/profiles/default/navigate", "POST", payload)
